@@ -98,7 +98,9 @@ const SYS=`你是一位耐心的日语老师，学生是以中文为母语、正
 function keyGet(){return store.get('ds-key','');}
 function showKey(open){ $('#keypanel').hidden=!open; if(open){ $('#keyin').value=''; $('#keymsg').textContent=keyGet()?'已保存过 Key，重新粘贴可替换':''; } }
 $('#keylink').onclick=e=>{e.preventDefault(); showKey($('#keypanel').hidden);};
-$('#keysave').onclick=()=>{ const v=$('#keyin').value.trim(); if(!/^sk-\S{10,}$/.test(v)){ $('#keymsg').textContent='格式不对，应以 sk- 开头'; return; } store.set('ds-key',v); $('#keymsg').textContent='已保存'; setTimeout(()=>showKey(false),600); };
+$('#keysave').onclick=()=>{ const v=$('#keyin').value.trim();
+  if(/[*•·…]/.test(v)){ $('#keymsg').textContent='这是 DeepSeek 后台列表里被隐藏的 Key（带 ***），不能用。请新建一个 Key，在弹出的窗口里点「复制」。'; return; }
+  if(!/^sk-[A-Za-z0-9]{30,}$/.test(v)){ $('#keymsg').textContent='格式不对：完整的 Key 以 sk- 开头，约 35 个字符。'; return; } store.set('ds-key',v); $('#keymsg').textContent='已保存'; setTimeout(()=>showKey(false),600); };
 $('#keyclear').onclick=()=>{ try{localStorage.removeItem('ds-key');}catch(e){} $('#keymsg').textContent='已清除'; };
 
 function renderHist(){
