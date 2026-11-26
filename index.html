@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日语翻译·语法</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#222;font:15px/1.6 "Yu Gothic UI","Hiragino Sans","Microsoft YaHei","PingFang SC",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:12px}
+a{color:#555}
+.top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px}
+textarea{width:100%;font:inherit;font-size:19px;padding:10px 12px;border:1px solid #999;border-radius:6px;outline:none;resize:vertical;min-height:52px}
+textarea:focus{border-color:#333}
+.bar{display:flex;gap:8px;align-items:center;margin-top:8px}
+button{font:inherit;padding:7px 18px;border:1px solid #333;background:#333;color:#fff;border-radius:6px;cursor:pointer}
+button.plain{background:#fff;color:#333}
+button:disabled{opacity:.5;cursor:default}
+.hint{color:#888;font-size:13px}
+.box{margin-top:16px}
+.fix{background:#fff3b0;padding:10px 12px;border-radius:6px;margin-bottom:12px}
+.fix b{font-size:18px}
+.fix ul{margin:6px 0 0;padding-left:20px}
+.fix .go{margin-left:8px;font-size:13px;cursor:pointer;text-decoration:underline}
+.tr{font-size:18px;margin:4px 0 12px}
+.lbl{font-size:12px;color:#888;margin:14px 0 4px;border-bottom:1px solid #eee;padding-bottom:2px}
+table{width:100%;border-collapse:collapse}
+td{border-bottom:1px solid #f0f0f0;padding:6px;vertical-align:top}
+td.w{font-size:18px;width:28%}
+td.w small{display:block;font-size:12px;color:#777}
+td.m small{display:block;color:#888;font-size:12px}
+.g{border-bottom:1px solid #f0f0f0;padding:8px 0}
+.g .p{font-size:17px;font-weight:bold}
+.g .p span{font-weight:normal;font-size:12px;color:#888;margin-left:6px}
+.g .u{color:#555;font-size:14px}
+.g .e{margin-top:4px;font-size:15px}
+.g .e small{display:block;color:#888;font-size:13px}
+.ex{padding:4px 0}
+.ex small{display:block;color:#888;font-size:13px}
+.note{color:#555;font-size:14px;margin-top:10px}
+.err{color:#b00;margin-top:14px}
+.load{color:#888;margin-top:14px}
+.hist{margin-top:22px;font-size:13px;color:#888}
+.hist span{display:inline-block;margin:3px 10px 3px 0;cursor:pointer;color:#555;text-decoration:underline}
+#keypanel{border:1px solid #ccc;border-radius:6px;padding:12px;margin-bottom:12px;background:#fafafa}
+#keypanel input{width:100%;font:inherit;padding:8px;border:1px solid #999;border-radius:6px;margin:6px 0}
+#keypanel p{margin:4px 0;font-size:13px;color:#555}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a href="https://wyaaaaaa111.github.io/Japanese-N4-Practice/">← 返回 N4 练习</a><a href="#" id="keylink">API Key 设置</a></div>
+
+  <div id="keypanel" hidden>
+    <b>设置 DeepSeek API Key</b>
+    <p>Key 只保存在这台设备的浏览器里，不会上传到任何地方。手机和电脑需要各填一次。</p>
+    <p>还没有 Key：打开 <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">platform.deepseek.com/api_keys</a> 创建。</p>
+    <input id="keyin" type="password" placeholder="粘贴 sk-开头的 Key" autocomplete="off">
+    <div class="bar"><button id="keysave">保存</button><button class="plain" id="keyclear">清除</button><span class="hint" id="keymsg"></span></div>
+  </div>
+
+  <textarea id="q" rows="2" placeholder="输入日语单词、句子、语法（如 〜ばかり），或中文" autofocus></textarea>
+  <div class="bar"><button id="go">查询</button><span class="hint">回车查询，Shift+回车换行。罗马音也能识别。</span></div>
+  <div class="box" id="out"></div>
+  <div class="hist" id="hist"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MODEL='deepseek-flash';
+const API='https://api.deepseek.com/chat/completions';
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+
+const SYS=`你是一位耐心的日语老师，学生是以中文为母语、正在备考 JLPT N4 的学习者。
+学生会输入以下任意一种：日语单词（可能是变形后的形式）、日语句子、日语语法句型（如「〜ばかり」）、中文（想知道日语怎么说），也可能是罗马音。输入可能有错字、假名写错、助词或变形用错。
+
+只输出一个 JSON 对象，不要输出任何其他文字。结构如下：
+{
+ "kind": "jp_word" | "jp_sentence" | "grammar" | "zh",
+ "corrected": 若输入的日语有错误或明显笔误，给出改正后的完整写法；没有错误则为 null,
+ "corrections": [{"wrong":"错的部分","right":"正确写法","why":"用中文简短说明原因"}],
+ "translation": 日语输入给出自然的中文翻译；中文输入给出最自然的日语说法；纯语法输入给出该语法的一句话中文含义,
+ "words": [{"word":"单词（输入中的写法）","reading":"平假名读音","pos":"词性","meaning":"中文释义","base":"若是变形，写辞书形，否则空字符串","form":"若是变形，写变形名称如 ない形／受身形＋た形，否则空字符串","level":"N5/N4/N3/N2/N1/超纲"}],
+ "grammar": [{"pattern":"句型，如 〜てしまう","meaning":"中文意思","usage":"接续方法和使用场景，简短","example":"一个简单日语例句","example_reading":"例句的平假名读音","example_zh":"例句中文翻译","level":"N5～N1"}],
+ "examples": [{"jp":"日语例句","reading":"平假名读音","zh":"中文翻译"}],
+ "note": "易混淆点或补充说明，没有则为空字符串"
+}
+
+要求：
+- 输入是罗马音时，先转换成日语再分析，并在 corrected 中给出日语写法。
+- jp_word：words 只放这个词（多义词在 meaning 中列出主要意思），examples 给 1～2 句。
+- jp_sentence：words 列出句中的实词（名词、动词、形容词、副词等，不列助词），grammar 列出句中用到的语法点（包括助词的特殊用法和变形），examples 为空数组。
+- grammar：grammar 详细说明该句型（可列出 1～2 个相近句型的区别放在 note），examples 给 2 句。
+- zh：translation 给最常用的说法；words 列出关键日语单词；如有多种说法，在 note 中说明区别；examples 给 1～2 句。
+- 中文一律用简体，语言简洁，面向 N4 水平，避免艰深术语。
+- 不确定时宁可说明不确定，不要编造。`;
+
+function keyGet(){return store.get('ds-key','');}
+function showKey(open){ $('#keypanel').hidden=!open; if(open){ $('#keyin').value=''; $('#keymsg').textContent=keyGet()?'已保存过 Key，重新粘贴可替换':''; } }
+$('#keylink').onclick=e=>{e.preventDefault(); showKey($('#keypanel').hidden);};
+$('#keysave').onclick=()=>{ const v=$('#keyin').value.trim(); if(!/^sk-\S{10,}$/.test(v)){ $('#keymsg').textContent='格式不对，应以 sk- 开头'; return; } store.set('ds-key',v); $('#keymsg').textContent='已保存'; setTimeout(()=>showKey(false),600); };
+$('#keyclear').onclick=()=>{ try{localStorage.removeItem('ds-key');}catch(e){} $('#keymsg').textContent='已清除'; };
+
+function renderHist(){
+  const h=store.get('ds-hist',[]);
+  $('#hist').innerHTML = h.length ? '最近查询：'+h.map(x=>'<span data-q="'+esc(x)+'">'+esc(x)+'</span>').join('') : '';
+}
+function addHist(q){ let h=store.get('ds-hist',[]).filter(x=>x!==q); h.unshift(q); store.set('ds-hist',h.slice(0,15)); renderHist(); }
+function cacheGet(q){ return store.get('ds-cache',{})[q]; }
+function cacheSet(q,v){ const c=store.get('ds-cache',{}); c[q]=v; const ks=Object.keys(c); if(ks.length>150) delete c[ks[0]]; store.set('ds-cache',c); }
+
+function render(q,d){
+  let h='';
+  if(d.corrected && d.corrected!==q){
+    h+='<div class="fix">你是不是想输入：<b>'+esc(d.corrected)+'</b><span class="go" data-q="'+esc(d.corrected)+'">用这个重新查</span>';
+    if(d.corrections&&d.corrections.length) h+='<ul>'+d.corrections.map(c=>'<li>'+esc(c.wrong)+' → <b>'+esc(c.right)+'</b>　'+esc(c.why)+'</li>').join('')+'</ul>';
+    h+='</div>';
+  }
+  if(d.translation) h+='<div class="lbl">'+(d.kind==='zh'?'日语说法':d.kind==='grammar'?'意思':'中文翻译')+'</div><div class="tr">'+esc(d.translation)+'</div>';
+  if(d.words&&d.words.length){
+    h+='<div class="lbl">单词</div><table>'+d.words.map(w=>{
+      const extra = w.base ? '原形 '+esc(w.base)+(w.form?'（'+esc(w.form)+'）':'') : '';
+      return '<tr><td class="w">'+esc(w.word)+'<small>'+esc(w.reading)+'</small></td><td class="m">'+esc(w.meaning)
+        +'<small>'+[esc(w.pos),extra,esc(w.level)].filter(Boolean).join('　')+'</small></td></tr>';
+    }).join('')+'</table>';
+  }
+  if(d.grammar&&d.grammar.length){
+    h+='<div class="lbl">语法</div>'+d.grammar.map(g=>'<div class="g"><div class="p">'+esc(g.pattern)+'<span>'+esc(g.level)+'</span></div>'
+      +'<div>'+esc(g.meaning)+'</div><div class="u">'+esc(g.usage)+'</div>'
+      +(g.example?'<div class="e">'+esc(g.example)+'<small>'+esc(g.example_reading||'')+'</small><small>'+esc(g.example_zh)+'</small></div>':'')+'</div>').join('');
+  }
+  if(d.examples&&d.examples.length){
+    h+='<div class="lbl">例句</div>'+d.examples.map(x=>'<div class="ex">'+esc(x.jp)+'<small>'+esc(x.reading||'')+'</small><small>'+esc(x.zh)+'</small></div>').join('');
+  }
+  if(d.note) h+='<div class="note">'+esc(d.note)+'</div>';
+  $('#out').innerHTML=h||'<div class="err">没有得到结果，换个说法再试试。</div>';
+}
+
+let busy=false;
+async function ask(q){
+  q=q.trim(); if(!q||busy) return;
+  const cached=cacheGet(q);
+  if(cached){ render(q,cached); addHist(q); return; }
+  const key=keyGet();
+  if(!key){ showKey(true); $('#out').innerHTML='<div class="err">请先在上方粘贴你的 DeepSeek API Key。</div>'; return; }
+  busy=true; $('#go').disabled=true; $('#out').innerHTML='<div class="load">查询中…</div>';
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+      body:JSON.stringify({model:MODEL,temperature:0.2,response_format:{type:'json_object'},
+        messages:[{role:'system',content:SYS},{role:'user',content:q}]})});
+    if(!r.ok){
+      const msg = r.status===401 ? 'API Key 不对，请点右上角「API Key 设置」重新粘贴。'
+        : r.status===402 ? 'DeepSeek 账户余额不足，请到 platform.deepseek.com 充值。'
+        : r.status===429 ? '请求太频繁，等几秒再试。'
+        : '服务暂时出错（'+r.status+'），稍后再试。';
+      throw new Error(msg);
+    }
+    const j=await r.json();
+    let txt=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'';
+    txt=txt.replace(/^```(json)?\s*/,'').replace(/```\s*$/,'');
+    const d=JSON.parse(txt);
+    cacheSet(q,d); addHist(q); render(q,d);
+  }catch(e){
+    $('#out').innerHTML='<div class="err">'+esc(e instanceof SyntaxError?'返回内容解析失败，请再查一次。':(e.message==='Failed to fetch'?'网络连接失败，请检查网络。':e.message))+'</div>';
+  }finally{ busy=false; $('#go').disabled=false; }
+}
+
+$('#go').onclick=()=>ask($('#q').value);
+$('#q').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); ask($('#q').value); } });
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-q]'); if(t){ $('#q').value=t.dataset.q; ask(t.dataset.q); } });
+renderHist();
+if(!keyGet()) showKey(true);
+</script>
+</body>
+</html>
